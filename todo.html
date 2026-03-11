@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高效四象限待办清单 - 离线版</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // 模拟 Lucide 图标组件 (因为是离线CDN版)
+        const Icon = ({ name, size = 18, className = "" }) => {
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        function App() {
+            // 本地存储版本：为了方便你下载后立即使用，我改用了 localStorage
+            // 这样即使没有 Firebase 配置，你在本地也能保存数据
+            const [todos, setTodos] = useState(() => {
+                const saved = localStorage.getItem('local-todos');
+                return saved ? JSON.parse(saved) : [];
+            });
+            const [inputValue, setInputValue] = useState('');
+            const [selectedPriority, setSelectedPriority] = useState('medium');
+            const [viewMode, setViewMode] = useState('matrix');
+
+            useEffect(() => {
+                localStorage.setItem('local-todos', JSON.stringify(todos));
+            }, [todos]);
+
+            const addTodo = (e) => {
+                e.preventDefault();
+                if (!inputValue.trim()) return;
+                const newTodo = {
+                    id: Date.now().toString(),
+                    text: inputValue,
+                    completed: false,
+                    priority: selectedPriority,
+                    createdAt: Date.now()
+                };
+                setTodos([newTodo, ...todos]);
+                setInputValue('');
+            };
+
+            const toggleTodo = (id) => {
+                setTodos(todos.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+            };
+
+            const deleteTodo = (id) => {
+                setTodos(todos.filter(t => t.id !== id));
+            };
+
+            // 排序逻辑
+            const sortedTodos = useMemo(() => {
+                return [...todos].sort((a, b) => {
+                    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+                    const weights = { high: 3, medium: 2, low: 1 };
+                    return weights[b.priority] - weights[a.priority];
+                });
+            }, [todos]);
+
+            const MatrixQuadrant = ({ title, subtitle, color, items, icon }) => (
+                <div className={`bg-white rounded-2xl shadow-sm border border-slate-200 border-t-4 ${color} flex flex-col h-[350px]`}>
+                    <div className="p-4 border-b border-slate-50 bg-slate-50/30">
+                        <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                            <Icon name={icon} size={16} /> {title}
+                        </h3>
+                        <span className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{subtitle}</span>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2 scrollbar-hide">
+                        {items.length === 0 ? (
+                            <div className="h-full flex items-center justify-center text-slate-300 text-sm italic">暂无任务</div>
+                        ) : (
+                            items.map(todo => (
+                                <div key={todo.id} className="group flex items-center gap-3 p-3 hover:bg-slate-50 rounded-lg transition-all mb-1">
+                                    <button onClick={() => toggleTodo(todo.id)} className="text-slate-300 hover:text-indigo-500">
+                                        {todo.completed ? <Icon name="check-circle-2" className="text-indigo-500" /> : <Icon name="circle" />}
+                                    </button>
+                                    <span className={`flex-1 text-sm ${todo.completed ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                                        {todo.text}
+                                    </span>
+                                    <button onClick={() => deleteTodo(todo.id)} className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 p-1">
+                                        <Icon name="trash-2" size={14} />
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen p-4 md:p-8">
+                    <div className="max-w-5xl mx-auto">
+                        <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h1 className="text-3xl font-bold text-slate-900">🎯 我的四象限清单</h1>
+                                <p className="text-slate-500">本地离线版 · 数据保存在浏览器中</p >
+                            </div>
+                            <div className="flex bg-white rounded-lg p-1 shadow-sm border border-slate-200">
+                                <button onClick={() => setViewMode('matrix')} className={`p-2 rounded-md ${viewMode === 'matrix' ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}>
+                                    <Icon name="layout-grid" />
+                                </button>
+                                <button onClick={() => setViewMode('list')} className={`p-2 rounded-md ${viewMode === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}>
+                                    <Icon name="list" />
+                                </button>
+                            </div>
+                        </header>
+
+                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
+                            <form onSubmit={addTodo} className="flex flex-col md:flex-row gap-4">
+                                <input
+                                    type="text"
+                                    value={inputValue}
+                                    onChange={(e) => setInputValue(e.target.value)}
+                                    placeholder="输入新任务..."
+                                    className="flex-1 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                />
+                                <div className="flex gap-2">
+                                    <select 
+                                        value={selectedPriority}
+                                        onChange={(e) => setSelectedPriority(e.target.value)}
+                                        className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none cursor-pointer"
+                                    >
+                                        <option value="high">紧急且重要</option>
+                                        <option value="medium">重要不紧急</option>
+                                        <option value="low">常规琐事</option>
+                                    </select>
+                                    <button type="submit" className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100">
+                                        添加任务
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        {viewMode === 'matrix' ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <MatrixQuadrant title="立即执行" subtitle="紧急重要" color="border-t-red-500" icon="zap" items={sortedTodos.filter(t => t.priority === 'high' && !t.completed)} />
+                                <MatrixQuadrant title="计划安排" subtitle="重要不急" color="border-t-blue-500" icon="calendar" items={sortedTodos.filter(t => t.priority === 'medium' && !t.completed)} />
+                                <MatrixQuadrant title="委派琐事" subtitle="不重要但急" color="border-t-orange-500" icon="user-plus" items={sortedTodos.filter(t => t.priority === 'low' && !t.completed)} />
+                                <MatrixQuadrant title="已完成" subtitle="历史记录" color="border-t-emerald-500" icon="check-circle" items={sortedTodos.filter(t => t.completed)} />
+                            </div>
+                        ) : (
+                            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 divide-y divide-slate-100">
+                                {sortedTodos.map(todo => (
+                                    <div key={todo.id} className="flex items-center gap-4 p-4 hover:bg-slate-50 transition-colors">
+                                        <button onClick={() => toggleTodo(todo.id)}>
+                                            {todo.completed ? <Icon name="check-circle-2" className="text-indigo-500" size={24} /> : <Icon name="circle" size={24} className="text-slate-300" />}
+                                        </button>
+                                        <div className="flex-1">
+                                            <p className={`text-lg ${todo.completed ? 'line-through text-slate-400' : 'text-slate-700'}`}>{todo.text}</p >
+                                        </div>
+                                        <button onClick={() => deleteTodo(todo.id)} className="text-slate-300 hover:text-red-500 p-2">
+                                            <Icon name="trash-2" size={20} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
